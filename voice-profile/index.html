@@ -431,15 +431,60 @@
     .success-state p { max-width: 44ch; color: var(--ink-soft); }
     .success-actions { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
     .summary-preview {
-      padding: 16px 18px;
-      border-radius: 12px;
-      background: #0D0C0B;
+      padding: 22px 24px;
+      border-radius: 14px;
+      background: #0E0D0B;
       border: 1px solid var(--line);
-      font: 400 0.82rem/1.6 var(--mono);
+      font-family: var(--display);
       color: var(--ink-soft);
-      white-space: pre-wrap;
-      max-height: 240px;
-      overflow-y: auto;
+      display: grid;
+      gap: 18px;
+    }
+    .sum-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.9rem;
+    }
+    .sum-meta div { display: flex; gap: 6px; align-items: baseline; }
+    .sum-meta span { color: var(--muted); font-size: 0.8rem; }
+    .sum-meta strong { color: var(--ink); font-weight: 560; }
+    .sum-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+    }
+    .sum-item { display: grid; gap: 3px; }
+    .sum-label {
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+    }
+    .sum-val { font-size: 0.94rem; line-height: 1.48; color: var(--ink); }
+    .sum-empty { color: var(--muted); font-style: italic; font-size: 0.88rem; }
+    .sum-divider { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 14px; }
+    .sum-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .sum-chip {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-line);
+      color: var(--gold);
+    }
+    .sum-chip.is-avoid {
+      background: var(--danger-soft);
+      border-color: var(--danger-line);
+      color: var(--danger);
+    }
+    @media (max-width: 640px) {
+      .summary-preview { padding: 18px 16px; gap: 16px; }
+      .sum-grid { grid-template-columns: 1fr; gap: 12px; }
     }
     .action-row {
       display: flex;
@@ -665,7 +710,7 @@
             <p style="margin-top:6px">Double-check your answers below and hit submit. Takes one click.</p>
           </div>
 
-          <pre class="summary-preview" id="summary-preview"></pre>
+          <div class="summary-preview" id="summary-preview"></div>
 
           <div class="action-row">
             <button type="submit" class="btn btn-gold submit-btn" id="submit-btn">Submit Voice Profile &rarr;</button>
@@ -924,6 +969,64 @@
       return lines.join('\n');
     }
 
+    function escHtml(s) {
+      return String(s).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function buildSummaryHtml() {
+      const meta = [];
+      if (state.name.trim()) meta.push(`<div><span>Client</span><strong>${escHtml(state.name.trim())}</strong></div>`);
+      if (state.brand.trim()) meta.push(`<div><span>Brand / Handle</span><strong>${escHtml(state.brand.trim())}</strong></div>`);
+      if (state.contact.trim()) meta.push(`<div><span>Contact</span><strong>${escHtml(state.contact.trim())}</strong></div>`);
+      const metaHtml = meta.length ? `<div class="sum-meta">${meta.join('')}</div>` : '';
+
+      const catHtml = CATEGORIES.map((c) => {
+        const picks = Array.isArray(state.selected[c.id]) ? state.selected[c.id] : [];
+        const cleanTitle = c.title.replace(/^\d+\.\s*/, '');
+        const valHtml = picks.length
+          ? `<div class="sum-val">${picks.map(escHtml).join(', ')}</div>`
+          : `<div class="sum-empty">None selected</div>`;
+        return `<div class="sum-item"><div class="sum-label">${cleanTitle}</div>${valHtml}</div>`;
+      }).join('');
+
+      const topParts = [...state.top3];
+      if (state.topCustom.trim()) topParts.push(state.topCustom.trim());
+      const topHtml = topParts.length
+        ? `<div class="sum-chips">${topParts.map((x) => `<span class="sum-chip">${escHtml(x)}</span>`).join('')}</div>`
+        : `<div class="sum-empty">None picked yet</div>`;
+
+      const neverParts = [...state.never3];
+      if (state.neverCustom.trim()) neverParts.push(state.neverCustom.trim());
+      const neverHtml = neverParts.length
+        ? `<div class="sum-chips">${neverParts.map((x) => `<span class="sum-chip is-avoid">${escHtml(x)}</span>`).join('')}</div>`
+        : `<div class="sum-empty">None picked yet</div>`;
+
+      const privHtml = state.stayPrivate.trim()
+        ? `<div class="sum-val">${escHtml(state.stayPrivate.trim())}</div>`
+        : `<div class="sum-empty">None noted</div>`;
+
+      const offHtml = state.offLimits.trim()
+        ? `<div class="sum-val">${escHtml(state.offLimits.trim())}</div>`
+        : `<div class="sum-empty">None noted</div>`;
+
+      return `
+        ${metaHtml}
+        <div class="sum-grid">${catHtml}</div>
+        <div class="sum-divider">
+          <div class="sum-grid">
+            <div class="sum-item"><div class="sum-label">Top 3 most like me</div>${topHtml}</div>
+            <div class="sum-item"><div class="sum-label">3 traits to avoid</div>${neverHtml}</div>
+          </div>
+          <div class="sum-grid">
+            <div class="sum-item"><div class="sum-label">Stay off public posts</div>${privHtml}</div>
+            <div class="sum-item"><div class="sum-label">Topics off limits</div>${offHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderAll() {
       let totalTicked = 0;
       let filledCats = 0;
@@ -992,7 +1095,7 @@
       const pct = Math.min(100, Math.round(((filledCats + narrowDone) / 8) * 100));
       elProgress.style.width = `${pct}%`;
 
-      elSummary.textContent = buildReport();
+      elSummary.innerHTML = buildSummaryHtml();
     }
 
     // Bind text fields
